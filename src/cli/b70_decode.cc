@@ -70,7 +70,7 @@ void usage() {
       "  from the checkpoint's config.json\n"
       "  ({}).\n"
       "  The device memory the plan leaves free is the engine's,\n"
-      "  as b70-serve. Cards: Intel Arc Pro B70, B65 or B60; the Intel D270 (Crescent Island) has\n"
+      "  as b70-serve. Cards: Intel Arc Pro B70, B65 or B60, or one Arc B390; the Intel D270 (Crescent Island) has\n"
       "  experimental support. Two cards must be the same model with peer access. ZE_AFFINITY_MASK\n"
       "  picks which the driver shows.\n"
       "\n"

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <utility>
 #include "l0/context.h"
 
@@ -63,4 +64,8 @@ size_t bytes_behind(const Context& ctx, const void* p);
 // a drafter's weights follow its target's. The physical pages of l0::ZeVm are never compressed.
 void compress_weights(bool on);
 bool weights_compressed();
+
+// A /proc/meminfo line's figure in KiB ("MemAvailable:  131900000 kB"); 0 when the file cannot be read or has no
+// such line.
+size_t meminfo_kib(std::string_view key);
 }  // namespace l0

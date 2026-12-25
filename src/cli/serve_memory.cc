@@ -22,12 +22,23 @@ std::unique_ptr<PinnedAlloc> prefix_cache(l0::Context& context, bool prefix_auto
   std::unique_ptr<PinnedAlloc> prefix_alloc;
   cli::HostMemory host = cli::host_memory();
   host.available -= std::min<uint64_t>(host.available, later);
+  // A B390's cache is the same RAM its card's plan comes out of: under the VRAM limit (l0::Context::vram_limit) the
+  // cache takes no more than it leaves beside what is on the card now.
+  const uint64_t limit = l0::is_b390(context.props().deviceId) ? l0::Context::vram_limit() : 0;
+  const uint64_t held = context.held_bytes(), left = cli::left_of_limit(limit, held);
+  const std::string limit_why =
+      limit != 0 && left < host.available   // the limit leaves less than the host has
+          ? std::format(", {:.1f} GiB left of the {:.0f} GiB VRAM limit", double(left) / double(cli::kGiB),
+                        double(limit) / double(cli::kGiB))
+          : std::string();
   std::string prefix_why = "explicit";
   if (prefix_auto) {
-    const cli::PrefixCacheChoice c = cli::auto_prefix_cache(host);
+    cli::HostMemory sized = host;
+    sized.available = cli::prefix_cache_may(host.available, limit, held);   // the most the cache may take
+    const cli::PrefixCacheChoice c = cli::auto_prefix_cache(sized);
     prefix_cache_gb = c.gib;
-    prefix_why = c.why;
-  } else if (const std::string w = cli::prefix_cache_warning(prefix_cache_gb, host); !w.empty()) {
+    prefix_why = c.why + limit_why;
+  } else if (const std::string w = cli::prefix_cache_warning(prefix_cache_gb, host, limit, held); !w.empty()) {
     std::print(stderr, "warning: {}\n", w);
   }
   if (prefix_cache_gb == 0 && !options.prefix_disk.dir.empty())

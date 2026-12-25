@@ -23,6 +23,9 @@
 #include <nlohmann/json.hpp>
 #include <spawn.h>
 
+#include "l0/context.h"
+#include "l0/gpu_info.h"
+
 extern char** environ;
 
 namespace {
@@ -214,6 +217,15 @@ int main(int argc, char** argv) {
 
   pid_t server = -1;
   try {
+    // An Arc B390 plans against what the host has available: b70-serve takes all of it, so b70-decode has no room
+    // beside it; and with the server stopped first, its memory stays in the driver's pool (/proc/meminfo's GPUReclaim),
+    // which that figure leaves out. Skipped there.
+    const std::vector<l0::GpuInfo> gpus = l0::Context::gpu_infos();
+    if (!gpus.empty() && l0::is_b390(gpus[0].device_id)) {
+      std::printf("SKIP: an Arc B390's memory is the host's: the server takes all the host has available, and what a\n"
+                  "       decoder frees stays in the driver's pool, which MemAvailable leaves out\n");
+      return 77;
+    }
     const std::string serve = argv[1];
     const std::string decode = argv[2];
     const std::string prompts = argv[3];

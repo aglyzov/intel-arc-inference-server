@@ -25,7 +25,7 @@ The binary is in the release tarball and the Docker image, and at `build/src/cli
 | `--spec auto\|off\|mtp\|dflash`, `--spec-max K` | `off` | the drafter and its most tokens a round, as in the server ([17-running-models.md](17-running-models.md#b70-serve-flags)) |
 | `--draft-model PATH` | the model's downloaded drafter | the drafter for `--spec dflash`: DFlash 2, or DSpine for Qwen3.8-27B |
 | `--max-len L\|auto` | `16384` | the context length, prompt plus output; `auto` is the largest that fits |
-| `--max-vram-gb N` | no limit | the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and prompt-pass buffers. `0`: no limit, the card's memory; `B70_MAX_VRAM_GB` gives the default |
+| `--max-vram-gb N` | no limit | the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and prompt-pass buffers. `0`: no limit, the card's memory or, on a B390, what the host has available; `B70_MAX_VRAM_GB` gives the default |
 | `--parallel auto\|1\|tp` | `auto` | `tp`, tensor parallel over two cards, where two are there; `1`: one card ([17-running-models.md](17-running-models.md#two-cards)) |
 | `--kv-cache bf16\|int8` | `bf16` | the format of the KV cache |
 | `--prefill-backend l0\|l0-int8` | `l0` | the format of the prompt pass ([16-int8-prefill.md](16-int8-prefill.md)) |
