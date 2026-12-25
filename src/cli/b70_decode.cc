@@ -134,8 +134,8 @@ struct Flags {
                "models. Auto finds the largest length that fits.")]]
   Arg<std::string> max_len{"16384"};
   [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
-               "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
-               "default.")]]
+               "prompt-pass buffers. 0, the default: no limit - the card's memory or, on a B390, what\n"
+               "the host has available. B70_MAX_VRAM_GB gives the default.\n")]]
   Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto: one card when the model and the context fit it, else tp\n"
                "(Qwen3.8-Flash-Next: tp, two cards only); 1;\n"
@@ -220,9 +220,9 @@ void usage() {
       "  ids in, ids out (no tokenizer: tools/oracle/tokenize.py turns text into an --ids file);\n"
       "  stdout is one generated id per line, everything else goes to stderr. The model is chosen\n"
       "  from the checkpoint's config.json; the lm_head is int8 and the device memory the plan leaves\n"
-      "  free is the engine's, as b70-serve. Cards: Intel Arc Pro B70, B65 or B60; the Intel D270\n"
-      "  (Crescent Island) has experimental support. Two cards must be the same model with peer\n"
-      "  access. ZE_AFFINITY_MASK picks which the driver shows.\n"
+      "  free is the engine's, as b70-serve. Cards: Intel Arc Pro B70, B65 or B60, or one Arc B390; the Intel D270\n"
+      "  (Crescent Island) has experimental support. Two cards must be the same model with peer access.\n"
+      "  ZE_AFFINITY_MASK picks which the driver shows.\n"
       "\n"
       "  <snapshot-or-repo>  a snapshot directory, or an HF repo id resolved against the local\n"
       "                 cache ($HF_HOME or ~/.cache/huggingface). Never downloads.\n"

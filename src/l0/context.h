@@ -76,15 +76,18 @@ class Context {
   }
   uint32_t ip_version() const;
   uint32_t xe_cores() const { return props_.numSlices * props_.numSubslicesPerSlice; }
-  // The device's total memory (zeDeviceGetMemoryProperties' totalSize, summed): the
-  // "of <GB>" of Engine::memory_line() and the budget --max-len auto plans against; never more than the VRAM limit
-  // (set_vram_limit) when one is given.
+  // What the engine plans against, the "of <GB>" of Engine::memory_line() and the budget --max-len auto plans
+  // against: the device's total memory (zeDeviceGetMemoryProperties' totalSize, summed) or, on a B390 whose memory
+  // is the host's, all the host had available when the hardware gate first asked (l0::shared_memory_budget).
+  // One figure with the gate's, and the same for as long as the process runs.
   size_t memory_bytes() const;
   // The most video memory (VRAM) the engine may hold on a card: 0, no limit, or bytes. Given once, before anything
   // asks, from the command line or the environment (cli/vram_limit.h); memory_bytes() is then the lesser of the
   // card's figure and of it, and so is every plan's.
   static void set_vram_limit(size_t bytes);
   static size_t vram_limit();
+  // What the limit has left is vram_limit() less l0::held_memory(), the bytes this process holds through Mem and
+  // l0::ZeVm.
   // Every copy-only engine of the device: the copy-only queue groups in ordinal order, each group's engines in index
   // order (empty: none). The copy-engine lists run on the first (a B70 has one).
   std::vector<CopyEngine> copy_engines() const;

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -156,6 +157,22 @@ size_t device_memory(ze_device_handle_t dev) {
   return total;
 }
 
+// The host's available memory (/proc/meminfo's MemAvailable) as it was when this process first asked, which is the
+// hardware gate, before the engine has allocated anything. Read that once: what the engine then takes is no longer
+// available to the host, so a second reading would shrink the figure a plan was already built on.
+size_t host_available_at_start() {
+  static const size_t at_start = meminfo_kib("MemAvailable") << 10;
+  return at_start;
+}
+
+// What the engine plans against on a device: its memory or, on a B390 whose memory is the host's, what the host
+// had available of it; and never more than the limit, when one is given.
+size_t plannable_memory(ze_device_handle_t dev, uint32_t device_id) {
+  const size_t device = device_memory(dev);
+  const size_t card = is_b390(device_id) ? shared_memory_budget(device, host_available_at_start()) : device;
+  return limited_memory(card, Context::vram_limit());
+}
+
 uint32_t device_ip_version(ze_device_handle_t dev) {
   ze_device_ip_version_ext_t ip{};
   ip.stype = ZE_STRUCTURE_TYPE_DEVICE_IP_VERSION_EXT;
@@ -228,11 +245,7 @@ std::vector<CopyEngine> copy_engines_of(ze_device_handle_t dev) {
 }
 }  // namespace
 
-size_t Context::memory_bytes() const { return limited_memory(device_memory(dev_), vram_limit()); }
-
-uint32_t Context::ip_version() const { return device_ip_version(dev_); }
-
-std::vector<CopyEngine> Context::copy_engines() const { return copy_engines_of(dev_); }
+size_t Context::memory_bytes() const { return plannable_memory(dev_, props_.deviceId); }
 
 namespace {
 // The most video memory the engine may hold (Context::set_vram_limit): 0 until one is given, which is no limit.
@@ -241,6 +254,10 @@ std::atomic<size_t> g_vram_limit{0};
 
 void Context::set_vram_limit(size_t bytes) { g_vram_limit.store(bytes, std::memory_order_relaxed); }
 size_t Context::vram_limit() { return g_vram_limit.load(std::memory_order_relaxed); }
+
+uint32_t Context::ip_version() const { return device_ip_version(dev_); }
+
+std::vector<CopyEngine> Context::copy_engines() const { return copy_engines_of(dev_); }
 
 uint32_t Context::driver_build() {
   visible_gpus();   // zeInit, or the plain sentence when the driver is missing
@@ -270,7 +287,7 @@ std::vector<GpuInfo> Context::gpu_infos() {
     g.max_clock_mhz = p.coreClockRate;
     g.ip_version = device_ip_version(d);
     g.copy_engines = static_cast<uint32_t>(copy_engines_of(d).size());
-    g.memory_bytes = limited_memory(device_memory(d), vram_limit());
+    g.memory_bytes = plannable_memory(d, g.device_id);
     g.guc_version = guc_interface_version(d);
     out.push_back(std::move(g));
   }

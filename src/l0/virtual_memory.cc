@@ -6,6 +6,7 @@
 
 #include "l0/context.h"
 #include "l0/error.h"
+#include "l0/memory.h"
 
 namespace l0 {
 
@@ -36,10 +37,16 @@ void* ZeVm::create(size_t bytes) {
   d.size = bytes;
   ze_physical_mem_handle_t h = nullptr;
   ZE_CHECK(zePhysicalMemCreate(ctx_.handle(), ctx_.device(), &d, &h));
+  hold_memory(bytes);
   return h;
 }
 
 void ZeVm::destroy(void* phys) {
+  // VmOps::destroy() takes the handle alone: the object's size is asked of the driver for what held_memory() counts.
+  ze_physical_mem_properties_t p{};
+  p.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES;
+  ZE_CHECK(zePhysicalMemGetProperties(ctx_.handle(), static_cast<ze_physical_mem_handle_t>(phys), &p));
+  unhold_memory(p.size);
   ZE_CHECK(zePhysicalMemDestroy(ctx_.handle(), static_cast<ze_physical_mem_handle_t>(phys)));
 }
 

@@ -1,10 +1,10 @@
 // A context's first launch brings the driver's scratch buffer to its final size (l0::Context::reserve_scratch), so no
 // later launch replaces it. All lists and queues of a card share that one buffer, and compute-runtime before 26.48
 // rewrites the address a list's submitted kernels read it through when it grows (page faults or wrong results).
-// Checked: an immediate list has 400 launches in flight that spill 896 B a thread (df_candidate_stage1), a second one
-// runs a kernel that spills 5,504 (pf_gemm_i8 at 256 rows a group), the first list launches again. The buffer must not
-// have grown - the process's device memory, which grows by 32 MiB without the reserve - and every launch's output must
-// be the first one's.
+// Checked: an immediate list has 400 launches in flight with 2,048 B of scratch a thread (scratch_spill,
+// kernels/scratch_spill.cl: private memory), a second one runs a kernel that needs more (pf_gemm_i8 at 256 rows a
+// group), the first list launches again. The buffer must not have grown - the process's device memory, which grows
+// by 32 MiB without the reserve - and every launch's output must be the first one's.
 //
 // usage: scratch_reserve_test [--no-reserve]     --no-reserve: fails on the growth
 #include <algorithm>
@@ -59,14 +59,22 @@ struct Raw {
   ze_kernel_properties_t p{};
 };
 
-// This process's device memory in KiB (the DRM files' fdinfo).
+// This process's device memory in KiB (the DRM files' fdinfo): drm-total-vram or, on a card without memory of its own
+// (a B390, whose allocations the driver counts under the GTT), drm-total-gtt.
 long device_memory() {
   long most = 0;
   for (const auto& e : std::filesystem::directory_iterator("/proc/self/fdinfo")) {
     std::ifstream f(e.path());
-    for (std::string l; std::getline(f, l);)
-      if (l.starts_with("drm-total-vram"))
-        most = std::max(most, std::atol(l.c_str() + l.find(':') + 1) * (l.find("MiB") != std::string::npos ? 1024 : 1));
+    long vram = 0, gtt = 0;
+    for (std::string l; std::getline(f, l);) {
+      const auto kib = [&](const char* key) {
+        const long n = std::atol(l.c_str() + l.find(':') + 1);
+        return l.starts_with(key) ? n * (l.find("MiB") != std::string::npos ? 1024 : 1) : 0L;
+      };
+      vram = std::max(vram, kib("drm-total-vram"));
+      gtt = std::max(gtt, kib("drm-total-gtt"));
+    }
+    most = std::max(most, vram > 0 ? vram : gtt);
   }
   return most;
 }
@@ -77,19 +85,17 @@ int main(int argc, char** argv) {
   l0::Context ctx(0);
   if (reserve) ctx.reserve_scratch(kernels::kernel_dir());
 
-  constexpr uint32_t kN = 100032, kChunks = (kN + 4095) / 4096, kC = 64;
-  Raw small(ctx, "df_candidate_R7_N100032_U100032_K64", "df_candidate_stage1");
+  Raw small(ctx, "scratch_spill", "scratch_spill");
   Raw large(ctx, "pf_gemm_i8_G", "pf_gemm_i8");
-  std::printf("spill a thread: %u B, then %u B%s\n", small.p.spillMemSize, large.p.spillMemSize,
-              reserve ? "" : " (no reserve)");
-  CHECK(small.p.spillMemSize > 0);
-  CHECK(small.p.spillMemSize <= 4096 && large.p.spillMemSize > 4096);
+  std::printf("scratch a thread: %u B private, then %u B spilled%s\n", small.p.privateMemSize,
+              large.p.spillMemSize, reserve ? "" : " (no reserve)");
+  CHECK(small.p.privateMemSize > 0);
+  CHECK(small.p.privateMemSize <= 4096 && large.p.spillMemSize > 4096);
 
   constexpr uint32_t kD = 1024, kRuns = 400;   // pf_gemm_i8 on [1024][1024] zeros, more than its one group touches
-  constexpr size_t kPart = size_t(kChunks) * kC * 2;   // stage 1's words a run
-  l0::Mem logits(ctx, l0::MemKind::Shared, size_t(kN) * 4), part(ctx, l0::MemKind::Shared, (kRuns + 1) * kPart * 4);
+  constexpr size_t kPart = 16;   // scratch_spill's words a run
+  l0::Mem part(ctx, l0::MemKind::Shared, (kRuns + 1) * kPart * 4);
   l0::Mem in(ctx, l0::MemKind::Device, size_t(kD) * kD * 4), out(ctx, l0::MemKind::Device, size_t(kD) * kD * 4);
-  for (uint32_t i = 0; i < kN; ++i) logits.as<float>()[i] = float((i * 7919u) % kN);
   std::memset(part.ptr(), 0, part.size());
   for (uint32_t i = 0; i < 4; ++i) large.arg<const void*>(i, in.ptr());
   large.arg<const void*>(4, out.ptr());
@@ -97,9 +103,8 @@ int main(int argc, char** argv) {
 
   l0::CmdList a = l0::CmdList::immediate_async(ctx), b = l0::CmdList::immediate_async(ctx);
   const auto run_small = [&](uint32_t run) {
-    small.arg<const void*>(0, logits.ptr());
-    small.arg<const void*>(1, part.as<uint32_t>() + run * kPart);
-    small.launch(a, kChunks, 1);
+    small.arg<const void*>(0, part.as<uint32_t>() + run * kPart);
+    small.launch(a, 1, 1);
   };
   b.fill(in.ptr(), 0, in.size());
   b.host_synchronize();
@@ -120,6 +125,8 @@ int main(int argc, char** argv) {
   std::printf("device memory grew by %ld KiB, %u of %u outputs differ\n", grown, wrong, kRuns);
   CHECK(std::vector<uint32_t>(part.as<uint32_t>(), part.as<uint32_t>() + kPart) != std::vector<uint32_t>(kPart, 0));
   CHECK_EQ(wrong, 0u);
-  CHECK(grown < 8 * 1024);
+  // Without the reserve the buffer grows when pf_gemm_i8 first runs: by 32 MiB on a B70, by 7,684 KiB on a B390 (960
+  // hardware threads at 8 KiB). The limit is below both.
+  CHECK(grown < 4 * 1024);
   std::printf("scratch_reserve_test: ok\n");
 }

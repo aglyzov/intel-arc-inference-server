@@ -202,6 +202,9 @@ class MuseEngine {
   }
   // The head of `slot`'s run of the last prefill_runs: its id, its logits then in read_logits(); `slot` is selected.
   uint32_t prefill_head(uint32_t slot);
+  // The prompt pass's scratch and its tables, which the first prefill() makes otherwise: b70-serve makes them before
+  // it sizes the prefix cache, which is planned beside what the engine holds.
+  void prepare_prefill();
   static constexpr uint32_t kPfC = kPrefillChunk;
   static constexpr uint32_t kBlock = runtime::muse::kBlock;
   // Replays `n` steps from the device's own control block (each step's argmax feeding the next); returns their ids
@@ -264,6 +267,7 @@ class MuseEngine {
   // model keeps (kDefaultReserveGb). Set before the first prefill(). Without it the copies take what the card has
   // free at the first prefill() less 2.5 GiB.
   void set_weight_cache_budget(size_t bytes) { weight_cache_budget_ = bytes; }
+  size_t weight_cache_budget() const { return weight_cache_budget_; }
   // Every device byte this engine allocated, its drafter's, the whole pool and the weight copies included; the copies
   // outside the pool; and those made in the pool's segments.
   size_t device_bytes() const { return vram_used_; }

@@ -33,6 +33,7 @@ std::string wrong_build(const Context& ctx, const std::string& target) {
             "rebuild with -DB70_OCLOC_DEVICE=bmg-g31"
       : is_d270(id) ? "an Intel D270 runs the cri build: the -cri image or tarball, or rebuild with "
                       "-DB70_OCLOC_DEVICE=cri"
+      : is_b390(id) ? "an Intel Arc B390 runs the ptl-h build: rebuild with -DB70_OCLOC_DEVICE=ptl-h"
                     : "rebuild with -DB70_OCLOC_DEVICE=<ocloc device of this card>";
   return std::format("{} (device ID 0x{:04X}, IP version {}), kernel build target {}: the kernels are built for another "
                      "GPU die; {}", ctx.name(), id, ip ? std::format("0x{:08X}", ip) : "unavailable", target, fix);
@@ -43,10 +44,9 @@ Module::Module(Context& ctx, const std::string& bin_path) {
   load(ctx, bin_path);
 }
 void Module::load(Context& ctx, const std::string& bin_path) {
-  // A D270 runs its own build only.
-  if (is_d270(ctx.props().deviceId))
-    if (const std::string target = build_target(bin_path); !runs_build(ctx.props().deviceId, target))
-      throw std::runtime_error(wrong_build(ctx, target));
+  // A D270 and a B390 run their own builds only.
+  if (const std::string target = build_target(bin_path); !runs_build(ctx.props().deviceId, target))
+    throw std::runtime_error(wrong_build(ctx, target));
   std::ifstream f(bin_path, std::ios::binary);
   if (!f) throw std::runtime_error("cannot open kernel binary: " + bin_path);
   std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());

@@ -5,25 +5,31 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <string_view>
 #include "l0/error.h"
 
 namespace l0 {
 namespace {
 std::atomic<size_t> g_locked{0}, g_unlocked{0};
+// Every allocation this process holds through Mem, every kind but Reserved (an address range with nothing mapped),
+// and l0::ZeVm's physical objects (hold_memory): what the VRAM limit (Context::set_vram_limit) leaves is the limit
+// less this.
+std::atomic<size_t> g_held{0};
 std::atomic<bool> g_lock{false};
+}  // namespace
 
-// MemFree: memory no one uses, page cache excluded (0 when /proc/meminfo cannot be read).
-size_t free_bytes() {
-  std::FILE* f = std::fopen("/proc/meminfo", "r");
-  if (f == nullptr) return 0;
-  unsigned long long kb = 0;
-  char line[128];
-  while (std::fgets(line, sizeof line, f) != nullptr)
-    if (std::sscanf(line, "MemFree: %llu kB", &kb) == 1) break;
-  std::fclose(f);
-  return size_t(kb) << 10;
+size_t meminfo_kib(std::string_view key) {
+  std::ifstream f("/proc/meminfo");
+  const std::string prefix = std::string(key) + ':';
+  for (std::string line; std::getline(f, line);)
+    if (line.starts_with(prefix)) return size_t(std::strtoull(line.c_str() + prefix.size(), nullptr, 10));
+  return 0;
 }
 
+namespace {
 // HostLocked: `bytes` (rounded up to pages) of anonymous memory at `align`, mlock()ed, or null when mlock() is refused.
 void* locked_pages(size_t bytes, size_t align, size_t& mapped) {
   const size_t page = size_t(sysconf(_SC_PAGESIZE));
@@ -39,7 +45,7 @@ void* locked_pages(size_t bytes, size_t align, size_t& mapped) {
   // 2 MiB pages only when free memory (not page cache) holds the whole range: then they are there for the taking and
   // lock faster than small pages. Short of it every 2 MiB fault compacts memory first, many times slower than small
   // pages, while the prefix restore that reads the range runs the same on either.
-  if (free_bytes() >= mapped) madvise(p, mapped, MADV_HUGEPAGE);
+  if ((meminfo_kib("MemFree") << 10) >= mapped) madvise(p, mapped, MADV_HUGEPAGE);
   if (mlock(p, mapped) != 0) {
     munmap(p, mapped);
     return nullptr;
@@ -67,6 +73,9 @@ bool lock_host_memory(size_t planned) {
 
 size_t host_locked_bytes() { return g_locked; }
 size_t host_unlocked_bytes() { return g_unlocked; }
+size_t held_memory() { return g_held; }
+void hold_memory(size_t bytes) { g_held += bytes; }
+void unhold_memory(size_t bytes) { g_held -= bytes; }
 
 Mem::Mem(Context& ctx, MemKind kind, size_t bytes, size_t align)
     : ctx_(&ctx), kind_(kind), bytes_(bytes) {
@@ -128,6 +137,7 @@ Mem::Mem(Context& ctx, MemKind kind, size_t bytes, size_t align)
       break;
     }
   }
+  if (kind != MemKind::Reserved) g_held += bytes_;
 }
 
 Mem::~Mem() {
@@ -136,6 +146,7 @@ Mem::~Mem() {
     zeVirtualMemFree(ctx_->handle(), ptr_, sys_bytes_);
     return;
   }
+  g_held -= bytes_;
   zeMemFree(ctx_->handle(), ptr_);
   if (kind_ != MemKind::HostLocked) return;
   if (sys_) {

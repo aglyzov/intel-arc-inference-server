@@ -167,12 +167,25 @@ void check_hardware_rule() {
              "Intel Arc Pro B70 with an Intel Arc Pro B60: use one visible card"));
   g.device_id = 0x56A0;
   CHECK(says([&] { cli::check_hardware({g}, false); },
-             "device id 0x56A0) is not a supported card: b70 supports the Intel Arc Pro B70, B65 and B60 and the D270"));
+             "device id 0x56A0) is not a supported card: b70 supports the Intel Arc Pro B70, B65 and B60, the Intel "
+             "Arc B390 and the D270"));
   for (const uint32_t id : {0x674Cu, 0x6751u, 0x6756u}) {
     g.device_id = id;
     CHECK(cli::check_hardware({g}, false).experimental);
   }
   CHECK(says([&] { cli::check_hardware({b70(), g}, true); }, "Intel Arc Pro B70 with an Intel D270: use one visible card"));
+  // an Arc B390 passes alone, as experimental, with the system memory it reports
+  g = b70();
+  g.device_id = 0xB080;
+  g.name = "Intel(R) Arc(TM) B390 GPU";
+  g.xe_cores = 12;
+  g.eus = 96;
+  g.max_clock_mhz = 0;
+  g.memory_bytes = 62345000000ull;
+  hw = cli::check_hardware({g}, false);
+  CHECK(hw.cards == 1 && hw.card_bytes == 62345000000ull && hw.experimental);
+  CHECK_EQ(cli::card_line(g, 0), "card 0: Intel Arc B390 (0xB080), 12 Xe-cores, 96 EUs, 0 MHz, 62.3 GB, "
+                                 "of the host's memory");
   g = b70();
   g.xe_cores = 20;
   CHECK_EQ(cli::check_hardware({g}, false).cards, 1u);

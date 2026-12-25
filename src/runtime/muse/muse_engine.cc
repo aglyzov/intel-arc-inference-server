@@ -2001,6 +2001,8 @@ void MuseEngine::ensure_prefill_scratch(uint32_t rows) {
   }
 }
 
+void MuseEngine::prepare_prefill() { ensure_prefill_scratch(0); }   // no rows: no prompt weight copies
+
 void MuseEngine::run_chunk(const uint32_t* ids, std::span<const PassRun> runs, uint32_t C,
                            std::map<std::string, double>* profile) {
   imm_.copy(pf_ids_->ptr(), ids, size_t(C) * 4);

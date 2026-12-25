@@ -172,6 +172,10 @@ The image runs on the Arc Pro B70 and B65. The Arc Pro B60 is another die and ta
 `urakozz/intel-arc-inference-server:<version>-cri` or the tarball `intel-inference-server-<version>-cri-linux-x86_64.tar.gz`
 ([the D270](docs/01-hardware.md#intel-d270))
 
+**Intel Arc B390 (Panther Lake, integrated): experimental support.** It runs alone on a build from source
+(`-DB70_OCLOC_DEVICE=ptl-h`) and takes what the host has available, within `--max-vram-gb` when it is given
+([the B390](docs/01-hardware.md#intel-arc-b390)).
+
 The engine never downloads models. Fetch the one you want into the Hugging Face cache once:
 
 ```sh

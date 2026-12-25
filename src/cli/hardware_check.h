@@ -2,6 +2,7 @@
 // The CLIs run on 1, 2 or 4 Intel Arc Pro B70/B65/B60 or D270 cards (with 3 visible, the best P2P pair is used).
 // Multi-card modes require same card model and bidirectional peer access per pair. All cards use the B70's
 // kernels and grid shapes (the B60's compiled for its own die, bmg-g21, the D270's for cri).
+// The Arc B390, Panther Lake's integrated GPU, runs alone on the kernels built for ptl-h.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -27,6 +28,8 @@ inline constexpr CardModel kCardModels[] = {
     {0xE223, "Intel Arc Pro B70", CardSupport::Full},
     {0xE222, "Intel Arc Pro B65", CardSupport::Full},
     {0xE211, "Intel Arc Pro B60", CardSupport::Full},
+    // Panther Lake, integrated
+    {0xB080, "Intel Arc B390", CardSupport::Experimental},
     // Crescent Island
     {0x674C, "Intel D270", CardSupport::Experimental},
     {0x674D, "Intel D270", CardSupport::Experimental},
@@ -48,8 +51,8 @@ struct Hardware {
   uint32_t cards = 0;       // active cards usable by the engine: 1, 2 or 4
   std::string no_peer;      // why only one of two or three visible cards is usable ("" otherwise)
   uint32_t visible = 0;     // visible supported cards before 2-of-3 reduction
-  size_t card_bytes = 0;    // smallest active card's memory (Context::memory_bytes(): under --max-vram-gb, the
-                             // limit's)
+  size_t card_bytes = 0;    // smallest active card's memory (Context::memory_bytes(): a B390's is the host's available
+                             // memory; under --max-vram-gb, the limit's)
   bool experimental = false;
   std::vector<l0::GpuInfo> gpus;
   std::vector<CardPair> pairs;      // {} for 1 card; {{a,b}} for 2 or 3 cards; {{a,b},{c,d}} for 4 cards
@@ -73,9 +76,10 @@ inline const CardModel* card_model(uint32_t id) {
 inline std::string card_line(const l0::GpuInfo& gpu, uint32_t index, size_t limit = 0) {
   const CardModel* model = card_model(gpu.device_id);
   const uint32_t v = gpu.guc_version;
-  return std::format("card {}: {} ({}), {} Xe-cores, {} EUs, {} MHz, {:.1f} GB{}{}", index,
+  return std::format("card {}: {} ({}), {} Xe-cores, {} EUs, {} MHz, {:.1f} GB{}{}{}", index,
                      model ? model->name : gpu.name, hex4(gpu.device_id), gpu.xe_cores, gpu.eus,
                      gpu.max_clock_mhz, gpu.memory_bytes / 1e9,
+                     l0::is_b390(gpu.device_id) ? ", of the host's memory" : "",
                      limit != 0 && gpu.memory_bytes == limit ? ", by the VRAM limit" : "",
                      v ? std::format(", GuC interface {}.{}.{}", v >> 16, (v >> 8) & 0xff, v & 0xff) : "");
 }
@@ -83,20 +87,21 @@ inline std::string card_line(const l0::GpuInfo& gpu, uint32_t index, size_t limi
 inline void validate_visible_gpus(const std::vector<l0::GpuInfo>& gpus) {
   if (gpus.empty())
     throw std::runtime_error("no GPU: Level Zero shows none (is ZE_AFFINITY_MASK hiding the cards?) - b70 supports "
-                             "the Intel Arc Pro B70, B65 and B60 and the D270");
+                             "the Intel Arc Pro B70, B65 and B60, the Intel Arc B390 and the D270");
   if (gpus.size() > 4)
     throw std::runtime_error(std::to_string(gpus.size()) + " GPUs visible: b70 supports 1, 2 or 4 Intel Arc Pro B70, "
-                             "B65, B60 or D270 cards - pick them with ZE_AFFINITY_MASK (e.g. ZE_AFFINITY_MASK=0,1,2,3)");
+                             "B65, B60 or D270 cards, or one Arc B390 - pick them with ZE_AFFINITY_MASK (e.g. "
+                             "ZE_AFFINITY_MASK=0,1,2,3)");
   for (size_t i = 0; i < gpus.size(); ++i) {
     const l0::GpuInfo& g = gpus[i];
     const std::string which = "GPU " + std::to_string(i) + " (" + g.name + ", device id " + hex4(g.device_id) + ")";
     if (g.vendor_id != kIntelVendor)
       throw std::runtime_error(which + " is not an Intel GPU (vendor " + hex4(g.vendor_id) +
-                               "): b70 supports the Intel Arc Pro B70, B65 and B60 and the D270");
+                               "): b70 supports the Intel Arc Pro B70, B65 and B60, the Intel Arc B390 and the D270");
     const CardModel* m = card_model(g.device_id);
     if (m == nullptr)
-      throw std::runtime_error(which + " is not a supported card: b70 supports the Intel Arc Pro B70, B65 and B60 "
-                               "and the D270");
+      throw std::runtime_error(which + " is not a supported card: b70 supports the Intel Arc Pro B70, B65 and B60, "
+                               "the Intel Arc B390 and the D270");
     if (i != 0 && g.device_id != gpus[0].device_id)
       throw std::runtime_error(std::string("cannot use an ") + card_model(gpus[0].device_id)->name + " with an " +
                                m->name + ": use one visible card (ZE_AFFINITY_MASK=0 or 1) or matching cards");

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <string_view>
 #include <utility>
 #include "l0/context.h"
 
@@ -55,6 +56,9 @@ class Mem {
   size_t sys_bytes_ = 0;
 };
 
+// A /proc/meminfo line's figure in KiB ("MemAvailable:  131900000 kB"); 0 when the file cannot be read or has no
+// such line.
+size_t meminfo_kib(std::string_view key);
 // From this call on, HostLocked allocations are locked against swap when RLIMIT_MEMLOCK (the
 // soft limit raised to the hard one first) covers `planned` more bytes than are locked already,
 // and plain Host memory when it does not; returns which. Before the first call they are plain.
@@ -65,4 +69,11 @@ size_t memlock_limit();
 // memory because the limit did not cover them (b70-serve's startup line).
 size_t host_locked_bytes();
 size_t host_unlocked_bytes();
+// The bytes this process holds through Mem, every kind but Reserved: the device memory, the shared control block
+// and the pinned host memory alike. b70-serve fits its prefix cache into a memory limit beside it.
+size_t held_memory();
+// Card memory made outside Mem, l0::ZeVm's physical objects: held_memory() counts `bytes` of one from hold_memory()
+// to unhold_memory().
+void hold_memory(size_t bytes);
+void unhold_memory(size_t bytes);
 }  // namespace l0

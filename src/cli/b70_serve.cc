@@ -144,8 +144,9 @@ struct Flags {
                     "L, any multiple of 256 up to the trained context, refused if it does not fit.")]]
   std::string max_len = "auto";
   [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
-                "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
-                "default.")]]
+                "prompt-pass buffers; on a B390, whose video memory is the host's RAM, the prefix cache\n"
+                "too. 0, the default: no limit - the card's memory or, on a B390, what the host has\n"
+                "available. B70_MAX_VRAM_GB gives the default.\n")]]
   Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto on two cards: tp with several requests (replica-tp on four); with one request\n"
                "tp for Qwen3.8-Flash-Next, Qwen4-35B-A3B and, with --max-len auto, Qwen3.8; otherwise\n"
@@ -184,7 +185,8 @@ struct Flags {
               "Works with or without --session-record, where the drafter supports prompt lookup.")]]
   bool session_lookup = false;
   [[=Help("auto|N", "the prefix cache in SYSTEM RAM (pinned host memory), GiB. auto:\n"
-                    "min(32, half the RAM, available - 8), off below 4; 0 = off.")]]
+                    "min(32, half the RAM, available - 8), off below 4; 0 = off. On a B390 with --max-vram-gb, no\n"
+                    "more than the limit leaves beside what is on the card.")]]
   std::string prefix_cache_gb = "auto";   // (cli/prefix_cache_size.h)
   [[=Help("DIR", "also keep the prefix cache's entries in DIR: they outlive their eviction from RAM and a restart\n"
                  "(needs the RAM cache; entries are read back through it). Off without it.")]]
@@ -322,9 +324,9 @@ void usage() {
              "  directory's; --served-model-name gives it another). Everything else - the device memory the plan leaves free,\n"
              "  the int8 lm_head, the drafter's form, the speculative cost tables, the tokenizer, the chat\n"
              "  template and the generation defaults (the snapshot's) - the engine decides; what does not fit\n"
-             "  is refused at startup, naming why. Cards: Intel Arc Pro B70, B65 or B60; the Intel D270\n"
-             "  (Crescent Island) has experimental support. Two cards must be the same model with peer\n"
-             "  access. ZE_AFFINITY_MASK picks which the driver shows.\n"
+             "  is refused at startup, naming why. Cards: Intel Arc Pro B70, B65 or B60, or one Arc B390; the Intel\n"
+             "  D270 (Crescent Island) has experimental support. Two cards must be the same model with peer access.\n"
+             "  ZE_AFFINITY_MASK picks which the driver shows.\n"
              "\n"
              "{}",
              cli::flags::help<Flags>(18));
@@ -395,12 +397,25 @@ std::unique_ptr<PinnedAlloc> make_prefix_alloc(l0::Context& context, bool prefix
                                                uint32_t prefix_cache_gb, server::Options& options, bool two_cards) {
   std::unique_ptr<PinnedAlloc> prefix_alloc;
   const cli::HostMemory host = cli::host_memory();
+  // A B390's cache is the same RAM its card's plan comes out of: under the VRAM limit (l0::Context::vram_limit)
+  // the cache takes no more than it leaves beside what is on the card now, `left`.
+  const uint64_t limit = l0::is_b390(context.props().deviceId) ? l0::Context::vram_limit() : 0;
+  const uint64_t left = cli::left_of_limit(limit, l0::held_memory());
+  const uint64_t may = cli::prefix_cache_may(host.available, limit, l0::held_memory());   // the most the cache may take
+  const bool by_limit = limit != 0 && left < host.available;   // the limit leaves less than the host has
+  const std::string limit_why =
+      by_limit ? std::format(", {:.1f} GiB left of the {:.0f} GiB VRAM limit", double(left) / double(cli::kGiB),
+                              double(limit) / double(cli::kGiB))
+               : std::string();
   std::string prefix_why = "explicit";
   if (prefix_auto) {
-    const cli::PrefixCacheChoice c = cli::auto_prefix_cache(host);
+    cli::HostMemory sized = host;
+    sized.available = may;
+    const cli::PrefixCacheChoice c = cli::auto_prefix_cache(sized);
     prefix_cache_gb = c.gib;
-    prefix_why = c.why;
-  } else if (const std::string w = cli::prefix_cache_warning(prefix_cache_gb, host); !w.empty()) {
+    prefix_why = c.why + limit_why;
+  } else if (const std::string w = cli::prefix_cache_warning(prefix_cache_gb, host, limit, l0::held_memory());
+             !w.empty()) {
     std::print(stderr, "warning: {}\n", w);
   }
   if (prefix_cache_gb == 0 && !options.prefix_disk.dir.empty())
@@ -642,8 +657,6 @@ int serve_muse(const std::string& path, const Flags& f, server::Options options)
       std::print(stderr, "spec dflash: Muse Glimmer 1.5 DFlash 2 drafter loaded in {:.2f} s ({:.2f} GB on {}, K <= {:d})\n",
                  dt_s, double(engine.drafter()->device_bytes()) / 1e9, is_tp ? "each card" : "card 0", spec_max);
     }
-    const std::unique_ptr<PinnedAlloc> prefix_alloc =
-        make_prefix_alloc(d0, prefix_auto, prefix_gb, options, /*two_cards=*/is_tp);
     std::shared_ptr<cli::MuseVisionSide> vision;
     if (!vision_dir.empty()) {
       vision = std::make_shared<cli::MuseVisionSide>(d0, vision_dir, image_token_id, vision_wrap,
@@ -651,6 +664,14 @@ int serve_muse(const std::string& path, const Flags& f, server::Options options)
       std::print(stderr, "vision: Muse Glimmer tower loaded ({:.2f} GB on card 0, max_pixels {:d})\n",
                  double(vision->device_bytes()) / 1e9, f.vision_max_pixels.value);
       options.vision = vision;
+    }
+    const std::unique_ptr<PinnedAlloc> prefix_alloc =
+        make_prefix_alloc(d0, prefix_auto, prefix_gb, options, /*two_cards=*/is_tp);
+    // On a B390 the prefix cache is the same RAM the l0 pass's weight copies are planned in: they get their room
+    // less it.
+    if constexpr (std::is_same_v<Eng, runtime::muse::MuseEngine>) {
+      const size_t cache = prefix_alloc && l0::is_b390(d0.props().deviceId) ? prefix_alloc->size() : 0;
+      engine.set_weight_cache_budget(engine.weight_cache_budget() > cache ? engine.weight_cache_budget() - cache : 0);
     }
     options.chat_format = server::ChatFormat::muse();
     options.eos_ids = eos;
@@ -717,6 +738,7 @@ int serve_muse(const std::string& path, const Flags& f, server::Options options)
   print_pool(pool, base);
   runtime::muse::MuseEngine engine(d0, snapshot_dir, pool.cap, /*taps=*/false, pf_w4a8, f.deterministic, seqs,
                                    pool.pages, base);
+  engine.prepare_prefill();   // the prompt pass's scratch before the prefix cache is sized beside it
   engine.set_weight_cache_budget(runtime::muse::weight_cache_budget(desc, d0.memory_bytes(), reserve, pool, pf_w4a8,
                                                                     vision_bytes, drafter_bytes));
   return serve_with(engine, /*is_tp=*/false, pool.cap);
