@@ -46,6 +46,10 @@ int main() {
     CHECK(l0::runs_build(m.device_id, "bmg-g31") == !d270);
     CHECK(l0::runs_build(m.device_id, "unknown") == !d270);
   }
+  // A limit given: the lesser of the card's figure and of it; none given: the figure
+  CHECK_EQ(l0::limited_memory(62ull << 30, 0), 62ull << 30);
+  CHECK_EQ(l0::limited_memory(62ull << 30, 30ull << 30), 30ull << 30);
+  CHECK_EQ(l0::limited_memory(20ull << 30, 30ull << 30), 20ull << 30);
 
   // 1. Switch-local 4-card topology: {0,2} and {1,3} share fast switches (24 GB/s) vs slow root complex (11 GB/s).
   {
@@ -164,6 +168,13 @@ int main() {
     CHECK(cli::guc_warnings(cli::check_hardware({make_b70(), make_b70()}, true)).empty());
     CHECK(cli::guc_warnings(cli::check_hardware({old}, true)).empty());
     CHECK(cli::card_line(ok, 0).ends_with(", 32.5 GB, GuC interface 1.46.0"));
+  }
+
+  // 9. The card line names a limit that is what the figure is, and says nothing of one that is not.
+  {
+    CHECK(cli::card_line(make_b70(), 0, 0).ends_with(", 32.5 GB"));
+    CHECK(cli::card_line(make_b70(), 0, 64ull << 30).ends_with(", 32.5 GB"));
+    CHECK(cli::card_line(make_b70(), 0, 32530000000ull).ends_with(", 32.5 GB, by the VRAM limit"));
   }
 
   std::printf("hardware_pair_test: all 3-card and 4-card pairing checks passed\n");

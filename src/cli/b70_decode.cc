@@ -37,6 +37,7 @@
 #include "cli/model_table.h"
 #include "cli/n_gram_location.h"
 #include "cli/parallel_auto.h"
+#include "cli/vram_limit.h"
 #include "cli/pipeline_args.h"
 #include "cli/prefill_chunk.h"
 #include "cli/reader_bench.h"
@@ -248,6 +249,8 @@ int run(int argc, char** argv) {
   }
   cli::refuse_dropped_model(path);
   check_flags(f);
+  // Before anything asks a card: the hardware gate's figure and every plan's are the limited one.
+  cli::apply_vram_limit(f.max_vram_gb.given, f.max_vram_gb.value);
   // The compiled device binaries: the compiled-in directory (the Docker image, a build tree) or, in an extracted
   // release tarball, the one beside this executable - resolved once here, so a missing one fails at startup.
   (void)kernels::kernel_dir();

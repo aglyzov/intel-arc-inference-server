@@ -48,7 +48,8 @@ struct Hardware {
   uint32_t cards = 0;       // active cards usable by the engine: 1, 2 or 4
   std::string no_peer;      // why only one of two or three visible cards is usable ("" otherwise)
   uint32_t visible = 0;     // visible supported cards before 2-of-3 reduction
-  size_t card_bytes = 0;    // smallest active card's memory (zeDeviceGetMemoryProperties)
+  size_t card_bytes = 0;    // smallest active card's memory (Context::memory_bytes(): under --max-vram-gb, the
+                             // limit's)
   bool experimental = false;
   std::vector<l0::GpuInfo> gpus;
   std::vector<CardPair> pairs;      // {} for 1 card; {{a,b}} for 2 or 3 cards; {{a,b},{c,d}} for 4 cards
@@ -68,12 +69,14 @@ inline const CardModel* card_model(uint32_t id) {
   return nullptr;
 }
 
-inline std::string card_line(const l0::GpuInfo& gpu, uint32_t index) {
+// `limit`: the VRAM limit given (l0::Context::vram_limit), named when it is what the figure is.
+inline std::string card_line(const l0::GpuInfo& gpu, uint32_t index, size_t limit = 0) {
   const CardModel* model = card_model(gpu.device_id);
   const uint32_t v = gpu.guc_version;
-  return std::format("card {}: {} ({}), {} Xe-cores, {} EUs, {} MHz, {:.1f} GB{}", index,
+  return std::format("card {}: {} ({}), {} Xe-cores, {} EUs, {} MHz, {:.1f} GB{}{}", index,
                      model ? model->name : gpu.name, hex4(gpu.device_id), gpu.xe_cores, gpu.eus,
                      gpu.max_clock_mhz, gpu.memory_bytes / 1e9,
+                     limit != 0 && gpu.memory_bytes == limit ? ", by the VRAM limit" : "",
                      v ? std::format(", GuC interface {}.{}.{}", v >> 16, (v >> 8) & 0xff, v & 0xff) : "");
 }
 

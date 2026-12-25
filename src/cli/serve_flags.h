@@ -36,6 +36,10 @@ struct Flags {
                     "--max-num-seqs, the most one request may use), at most the trained one; L: exactly\n"
                     "L, any multiple of 256 up to the trained context, refused if it does not fit.")]]
   std::string max_len = "auto";
+  [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
+               "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
+               "default.")]]
+  Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto: two cards (tp) wherever two usable ones are there and the model runs on two, with\n"
                "one request as with several; on four cards two pairs (replica-tp) from the number of\n"
                "requests the table below names, else tp on one pair. 1: one card.\n"
