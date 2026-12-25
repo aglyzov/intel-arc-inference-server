@@ -160,8 +160,12 @@ size_t device_memory(ze_device_handle_t dev) {
 // The host's available memory (/proc/meminfo's MemAvailable) as it was when this process first asked, which is the
 // hardware gate, before the engine has allocated anything. Read that once: what the engine then takes is no longer
 // available to the host, so a second reading would shrink the figure a plan was already built on.
+// Beside MemAvailable the driver's pool (/proc/meminfo's GPUReclaim; Linux 7.4): the pages of freed GPU buffers,
+// which MemAvailable leaves out although a GPU allocation gets them back - TTM serves a new buffer from them first,
+// and the kernel's reclaim hands over the rest once free memory runs low. A run that follows another of the same
+// model finds most of its buffers there. Without the line (older kernels) there is no pool to count.
 size_t host_available_at_start() {
-  static const size_t at_start = meminfo_kib("MemAvailable") << 10;
+  static const size_t at_start = (meminfo_kib("MemAvailable") + meminfo_kib("GPUReclaim")) << 10;
   return at_start;
 }
 

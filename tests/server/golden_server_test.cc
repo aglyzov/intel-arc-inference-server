@@ -25,6 +25,7 @@
 
 #include "l0/context.h"
 #include "l0/gpu_info.h"
+#include "l0/memory.h"
 
 extern char** environ;
 
@@ -217,15 +218,22 @@ int main(int argc, char** argv) {
 
   pid_t server = -1;
   try {
-    // An Arc B390 plans against what the host has available: b70-serve takes all of it, so b70-decode has no room
-    // beside it; and with the server stopped first, its memory stays in the driver's pool (/proc/meminfo's GPUReclaim),
-    // which that figure leaves out. Skipped there.
+    // An Arc B390 plans against what the host has available, and an uncapped b70-serve takes all of it, so b70-decode
+    // would have no room beside it: there both are capped, two fifths of the RAM for the server and a third for each
+    // decoder (24 and 20 GiB on a 64 GB host). The figure includes the driver's pool (/proc/meminfo's GPUReclaim),
+    // where each engine leaves its memory on exit and the next finds pages for its buffers.
     const std::vector<l0::GpuInfo> gpus = l0::Context::gpu_infos();
-    if (!gpus.empty() && l0::is_b390(gpus[0].device_id)) {
-      std::printf("SKIP: an Arc B390's memory is the host's: the server takes all the host has available, and what a\n"
-                  "       decoder frees stays in the driver's pool, which MemAvailable leaves out\n");
+    const bool b390 = !gpus.empty() && l0::is_b390(gpus[0].device_id);
+    const size_t ram_gib = l0::meminfo_kib("MemTotal") >> 20;
+    // The decoder held 18.8 GiB at its 20: on a host whose caps come under 19 GiB (a 32 GB one: 12 and 10) the model
+    // does not fit them.
+    if (b390 && (ram_gib * 2 / 5 < 19 || ram_gib / 3 < 19)) {
+      std::printf("SKIP: an Arc B390 with %.0f GiB of RAM: its caps of %zu and %zu GiB cannot hold the model\n",
+                  double(ram_gib), ram_gib * 2 / 5, ram_gib / 3);
       return 77;
     }
+    // b70-decode's cap is the variable, as it takes no flag here; the server's is its flag, which wins over it.
+    if (b390) setenv("B70_MAX_VRAM_GB", std::to_string(ram_gib / 3).c_str(), 1);
     const std::string serve = argv[1];
     const std::string decode = argv[2];
     const std::string prompts = argv[3];
@@ -247,6 +255,7 @@ int main(int argc, char** argv) {
       // (folded) crossing is not bitwise one card - cjk's ids part from b70-decode's at id 10.
       serve_args.insert(serve_args.end(), {"--parallel", "1"});
     }
+    if (b390) serve_args.insert(serve_args.end(), {"--max-vram-gb", std::to_string(ram_gib * 2 / 5)});
     // B70_SERVE_DECODE_AFTER=1 (chat mode): collect every chat response first, stop b70-serve, THEN run b70-decode on
     // each saved prompt - a model filling both cards cannot be resident twice. Unset: b70-decode runs beside it.
     const char* after = std::getenv("B70_SERVE_DECODE_AFTER");

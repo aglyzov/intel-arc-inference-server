@@ -24,7 +24,8 @@ constexpr bool is_d270(uint32_t device_id) { return device_id >= 0x674C && devic
 // The Arc B390: Panther Lake's integrated Xe3 GPU, which uses the system's memory
 constexpr bool is_b390(uint32_t device_id) { return device_id == 0xB080; }
 // An integrated GPU has no memory of its own: Level Zero reports the host's RAM as the device's. What the host has
-// available (MemAvailable) already leaves out everything else on the machine, so the engine takes all of that.
+// available (MemAvailable, and the driver's pool of freed GPU buffers beside it) already leaves out everything else
+// on the machine, so the engine takes all of that.
 constexpr size_t shared_memory_budget(size_t device_bytes, size_t host_available) {
   return std::min(device_bytes, host_available);
 }
