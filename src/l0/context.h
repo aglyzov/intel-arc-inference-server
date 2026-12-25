@@ -79,8 +79,14 @@ class Context {
   uint32_t ip_version() const;
   uint32_t xe_cores() const { return props_.numSlices * props_.numSubslicesPerSlice; }
   // The device's total memory (zeDeviceGetMemoryProperties' totalSize, summed): the
-  // The startup lines' total and the budget --max-len auto plans against.
+  // The startup lines' total and the budget --max-len auto plans against; never more than the VRAM limit
+  // (set_vram_limit) when one is given.
   size_t memory_bytes() const;
+  // The most video memory (VRAM) the engine may hold on a card: 0, no limit, or bytes. Given once, before anything
+  // asks, from the command line or the environment (cli/vram_limit.h); memory_bytes() is then the lesser of the
+  // card's figure and of it, and so is every plan's.
+  static void set_vram_limit(size_t bytes);
+  static size_t vram_limit();
   // The card memory this context's holders have allocated now (Mem of kind Device, ZeVm's objects). Any thread.
   size_t held_bytes() const { return held_; }
   void hold(size_t bytes) { held_ += bytes; }

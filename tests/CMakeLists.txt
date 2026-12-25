@@ -1566,6 +1566,11 @@ add_executable(drafter_origin_test cli/drafter_origin_test.cc)
 target_include_directories(drafter_origin_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
 target_link_libraries(drafter_origin_test PRIVATE b70_mqb_loader)
 add_test(NAME drafter_origin_test COMMAND drafter_origin_test)
+# --max-vram-gb / B70_MAX_VRAM_GB: the most video memory the engine may hold (cli/vram_limit.h).
+add_executable(vram_limit_test cli/vram_limit_test.cc)
+target_include_directories(vram_limit_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
+target_link_libraries(vram_limit_test PRIVATE b70_l0)
+add_test(NAME vram_limit_test COMMAND vram_limit_test)
 add_executable(prefix_cache_size_test cli/prefix_cache_size_test.cc)
 target_include_directories(prefix_cache_size_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
 target_link_libraries(prefix_cache_size_test PRIVATE b70_mqb_serve)
@@ -4720,7 +4725,7 @@ set(B70_HOST_TESTS
   tap_mean_test tapped_rows_test tekken_test template_inkling2_test toolcall_inkling2_test
   toolcall_test trace_test tp_crossing_protocol_test tp_desc_test ubers_meer_fiber_test ubers_meer_exchange_test order_test limits_test xmx_caesar_test cut_settings_test xmx_caesar_cut_test blocks_linear_test blocks_layers_test tp_protocol_test tp_shapes_test
   tp_wire_bf16_test trained_context_test update_check_test variant_names_test verify_attn_test verify_m8_names_test
-  vram_bars_test media_protocol_test media_daemon_test media_process_test media_remote_test
+  vram_bars_test vram_limit_test media_protocol_test media_daemon_test media_process_test media_remote_test
   dflash_variant_names_test drafter_kernels_test dspark_names_test flash_next_dflash_names_test inkling2_dflash_names_test
   qwen38_tp_names_test qwen4_moe_dflash_names_test qwen4exp_mtp_names_test qwen4exp_pf_variant_names_test
   hostile_image_test hostile_image_test_no_webp parallel_for_test
