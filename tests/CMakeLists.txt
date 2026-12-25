@@ -200,11 +200,17 @@ add_executable(scratch_reserve_test l0/scratch_reserve_test.cc)
 target_include_directories(scratch_reserve_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
 target_link_libraries(scratch_reserve_test PRIVATE b70_l0)
 b70_target_kernel_dir(scratch_reserve_test)
-add_dependencies(scratch_reserve_test kernel_support_noop kernel_linear_prompt_int8_G)
-if(TARGET kernel_drafter_candidate_R7_N100032_U100032_K64)
-  add_dependencies(scratch_reserve_test kernel_drafter_candidate_R7_N100032_U100032_K64)
-  add_test(NAME scratch_reserve_test COMMAND scratch_reserve_test)
-endif()
+add_ocloc_kernel(scratch_spill SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/kernels/scratch_spill.cl)
+add_dependencies(scratch_reserve_test kernel_support_noop kernel_linear_prompt_int8_G kernel_scratch_spill)
+add_test(NAME scratch_reserve_test COMMAND scratch_reserve_test)
+
+# What the engine plans against, l0::Context::memory_bytes(): the hardware gate's figure, and the same while the
+# engine takes memory; on a B390 less than the device reports. No kernel, so no kernel directory.
+add_executable(plannable_memory_test l0/plannable_memory_test.cc)
+target_include_directories(plannable_memory_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
+target_link_libraries(plannable_memory_test PRIVATE b70_l0)
+add_test(NAME plannable_memory_test COMMAND plannable_memory_test)
+set_tests_properties(plannable_memory_test PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(scratch_size_test kernels/scratch_size_test.cc)
 target_include_directories(scratch_size_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
 target_link_libraries(scratch_size_test PRIVATE b70_l0)
@@ -2053,12 +2059,13 @@ if(B70_TOKENIZER_ENABLED)
 
   add_executable(golden_server_test server/golden_server_test.cc)
   target_include_directories(golden_server_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
-  target_link_libraries(golden_server_test PRIVATE b70_server)
+  # b70_l0 for the GPU list (l0::Context::gpu_infos): the test skips on a B390
+  target_link_libraries(golden_server_test PRIVATE b70_server b70_l0)
   add_dependencies(golden_server_test b70-serve b70-decode)
   add_test(NAME golden_server_test COMMAND golden_server_test
     $<TARGET_FILE:b70-serve> $<TARGET_FILE:b70-decode> ${CMAKE_SOURCE_DIR}/tests/golden/prompts
     ${B70_TEST_SNAPSHOT})
-  set_tests_properties(golden_server_test PROPERTIES TIMEOUT 600 LABELS checkpoint)   # its server opens a card
+  set_tests_properties(golden_server_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS checkpoint)   # its server opens a card
 
   # Host sampling: the sampler function alone, over
   # synthetic logits rows -- no device, no checkpoint, no Engine instantiated.
