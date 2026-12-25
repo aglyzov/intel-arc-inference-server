@@ -2047,7 +2047,7 @@ if(B70_TOKENIZER_ENABLED)
 
   add_executable(golden_server_test server/golden_server_test.cc)
   target_include_directories(golden_server_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
-  # b70_l0 for the GPU list (l0::Context::gpu_infos): the test skips on a B390
+  # b70_l0 for the GPU list (l0::Context::gpu_infos): on a B390 both engines are capped, or the test skips
   target_link_libraries(golden_server_test PRIVATE b70_server b70_l0)
   add_dependencies(golden_server_test b70-serve b70-decode)
   add_test(NAME golden_server_test COMMAND golden_server_test
