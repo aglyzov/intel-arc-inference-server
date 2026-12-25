@@ -80,8 +80,9 @@ class Context {
   uint32_t xe_cores() const { return props_.numSlices * props_.numSubslicesPerSlice; }
   // What the engine plans against, the startup lines' total and the budget --max-len auto plans against: the device's
   // total memory (zeDeviceGetMemoryProperties' totalSize, summed) or, on a B390 whose memory is the host's, all the host
-  // had available when the hardware gate first asked (l0::shared_memory_budget); never more than the VRAM limit
-  // (set_vram_limit) when one is given. One figure with the gate's, and the same for as long as the process runs.
+  // had available when the hardware gate first asked (l0::shared_memory_budget), the driver's pool of freed GPU buffers
+  // counted beside MemAvailable; never more than the VRAM limit (set_vram_limit) when one is given. One figure with the
+  // gate's, and the same for as long as the process runs.
   size_t memory_bytes() const;
   // The most video memory (VRAM) the engine may hold on a card: 0, no limit, or bytes. Given once, before anything
   // asks, from the command line or the environment (cli/vram_limit.h); memory_bytes() is then the lesser of the
