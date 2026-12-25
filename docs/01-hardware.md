@@ -103,9 +103,12 @@ it is what the figure is: `card 0: Intel Arc B390 (0xB080), 12 Xe-cores, 96 EUs,
 memory, by the VRAM limit`. With Qwen3.8-27B under `--max-vram-gb 40` the server leaves such a host about 9 GiB with
 the server idle, and about 5 GiB under 48.
 
-Memory an earlier run freed stays in the driver's reclaimable pool (`GPUReclaim` in `/proc/meminfo`; measured on
-Linux 7.4), which `MemAvailable` does not count, so the next start plans against the smaller figure and may refuse
-the model. A reboot or memory pressure returns it.
+Memory an earlier run freed stays in the driver's pool (`GPUReclaim` in `/proc/meminfo`; Linux 7.4), which
+`MemAvailable` does not count. The engine counts it: a new GPU buffer is served from those pages first, and the
+kernel's reclaim hands over the rest once free memory runs low. So a run that follows another of the same model, or
+`b70-decode` beside `b70-serve` (a decoder takes the pages the one before it freed), plans against what the host
+really has. The kernel does not return the pool to anonymous memory while free memory is plentiful: do not size a
+start by `MemAvailable` alone.
 
 On one such host (Core Ultra X9 388H, 12 Xe-cores, system memory), Qwen3.8-27B W4A16 decodes by `b70-decode --ids` at
 7.1, 7.0 and 6.9–7.2 tokens/s on the prose, code and cjk prompts of `tests/golden/prompts`, twice each; with the
