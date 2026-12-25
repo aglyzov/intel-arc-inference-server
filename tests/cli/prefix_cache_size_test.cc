@@ -141,6 +141,22 @@ int main() {
     CHECK(p.look(gib(128, 7), swap(5100)));
     CHECK(!p.look(gib(128, 9), swap(9000)));
   }
+  // A B390 under a limit: the cache is sized on what the limit leaves beside what is on the card, or on what the
+  // host has, whichever is less; none given, on what the host has
+  CHECK_EQ(cli::left_of_limit(20 * cli::kGiB, 5 * cli::kGiB), 15 * cli::kGiB);
+  CHECK_EQ(cli::left_of_limit(20 * cli::kGiB, 25 * cli::kGiB), 0u);
+  CHECK_EQ(cli::prefix_cache_may(30 * cli::kGiB, 20 * cli::kGiB, 5 * cli::kGiB), 15 * cli::kGiB);   // 15 left of it
+  CHECK_EQ(cli::prefix_cache_may(10 * cli::kGiB, 20 * cli::kGiB, 5 * cli::kGiB), 10 * cli::kGiB);   // the host has less
+  CHECK_EQ(cli::prefix_cache_may(30 * cli::kGiB, 20 * cli::kGiB, 25 * cli::kGiB), 0u);              // the limit is full
+  CHECK_EQ(cli::prefix_cache_may(30 * cli::kGiB, 0, 5 * cli::kGiB), 30 * cli::kGiB);                // no limit
+  cli::HostMemory on_card = gib(64, 30);
+  on_card.available = cli::prefix_cache_may(on_card.available, 20 * cli::kGiB, 5 * cli::kGiB);
+  CHECK_EQ(cli::auto_prefix_cache(on_card).gib, 7u);    // the 15 GiB the limit leaves, less the 8 GiB headroom
+  CHECK_EQ(cli::auto_prefix_cache(gib(64, 30)).gib, 22u);   // no limit: the host's 30 GiB less the headroom
+  // an explicit size beyond what the limit leaves: the warning names the limit; within it: none
+  const std::string warned = cli::prefix_cache_warning(30, gib(64, 60), 20 * cli::kGiB, 5 * cli::kGiB);
+  CHECK(warned.find("takes more than the limit leaves") != std::string::npos);
+  CHECK(cli::prefix_cache_warning(10, gib(64, 60), 20 * cli::kGiB, 5 * cli::kGiB).empty());
   std::puts("prefix_cache_size_test OK");
   return 0;
 }

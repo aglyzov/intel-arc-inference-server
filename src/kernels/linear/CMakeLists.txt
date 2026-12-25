@@ -1723,10 +1723,19 @@ add_ocloc_kernel(linear_prompt_int8_quant_K2560 SOURCE ${PF_INT8_CL}
 # and over the hyper-connection fin's fp32 rows (QUANT_F32, fp32_operands.h)
 add_ocloc_kernel(linear_prompt_int8_quant_K2560_F32 SOURCE ${PF_INT8_CL}
                  DEFINES PF_QUANT_HAD=1 NBLK=3 PAD_K=1 FWHT_FMA=1 QUANT_F32=1)
+# On ptl-h (the B390) linear_prompt_int8_colmax, which keeps 64 floats a thread, is compiled at 128 GRF and spills 64 B a
+# thread: a prompt-pass kernel with scratch, which prefill_scratch_test refuses the build for. At 256 GRF a thread it has
+# none, the same arithmetic. bmg-g31 compiles it clean without the option, as do the _PAD and L4 forms on ptl-h.
+if(B70_OCLOC_DEVICE STREQUAL "ptl-h")
+  set(_requant_rot_grf OPTIONS -cl-intel-256-GRF-per-thread)
+else()
+  set(_requant_rot_grf)
+endif()
 foreach(L 0 1)
   add_ocloc_kernel(linear_prompt_int8_requant_L${L}_PAD SOURCE ${PF_INT8_CL}
                    DEFINES PF_REQUANT_ROT=1 LAYOUT=${L} PAD_K=1 FWHT_FMA=1)
-  add_ocloc_kernel(linear_prompt_int8_requant_L${L} SOURCE ${PF_INT8_CL} DEFINES PF_REQUANT_ROT=1 LAYOUT=${L} FWHT_FMA=1)
+  add_ocloc_kernel(linear_prompt_int8_requant_L${L} SOURCE ${PF_INT8_CL} DEFINES PF_REQUANT_ROT=1 LAYOUT=${L} FWHT_FMA=1
+                   ${_requant_rot_grf})
 endforeach()
 # The GEMM's 256 x 256 tile and raster order (I8_WIDE, I8_RASTER; the int32 sums and so every output
 # byte are the 256 x 128 tile's).

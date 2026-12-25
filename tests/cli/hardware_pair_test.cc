@@ -38,14 +38,21 @@ std::vector<std::vector<bool>> full_peer(uint32_t n) {
 }  // namespace
 
 int main() {
-  // 0. A D270 runs its own kernel build only; every card id of the D270's in the table is one.
+  // 0. A D270 and a B390 run their own kernel builds only; every card id of theirs in the table is one.
   for (const cli::CardModel& m : cli::kCardModels) {
-    const bool d270 = std::string(m.name) == "Intel D270";
-    CHECK(l0::is_d270(m.device_id) == d270);
-    CHECK(l0::runs_build(m.device_id, "cri"));
-    CHECK(l0::runs_build(m.device_id, "bmg-g31") == !d270);
-    CHECK(l0::runs_build(m.device_id, "unknown") == !d270);
+    const std::string name = m.name;
+    const char* own = name == "Intel D270" ? "cri" : name == "Intel Arc B390" ? "ptl-h" : nullptr;
+    CHECK(l0::is_d270(m.device_id) == (name == "Intel D270"));
+    CHECK(l0::is_b390(m.device_id) == (name == "Intel Arc B390"));
+    CHECK(l0::runs_build(m.device_id, own ? own : "cri"));
+    CHECK(l0::runs_build(m.device_id, "bmg-g31") == !own);
+    CHECK(l0::runs_build(m.device_id, "unknown") == !own);
+    CHECK(l0::runs_build(m.device_id, "ptl-h") == (name != "Intel D270"));
   }
+  // An integrated GPU plans against all the host has available, and never more than the device reports
+  CHECK_EQ(l0::shared_memory_budget(62ull << 30, 56ull << 30), 56ull << 30);
+  CHECK_EQ(l0::shared_memory_budget(62ull << 30, 70ull << 30), 62ull << 30);
+  CHECK_EQ(l0::shared_memory_budget(62ull << 30, 0), 0u);
   // A limit given: the lesser of the card's figure and of it; none given: the figure
   CHECK_EQ(l0::limited_memory(62ull << 30, 0), 62ull << 30);
   CHECK_EQ(l0::limited_memory(62ull << 30, 30ull << 30), 30ull << 30);
@@ -175,6 +182,11 @@ int main() {
     CHECK(cli::card_line(make_b70(), 0, 0).ends_with(", 32.5 GB"));
     CHECK(cli::card_line(make_b70(), 0, 64ull << 30).ends_with(", 32.5 GB"));
     CHECK(cli::card_line(make_b70(), 0, 32530000000ull).ends_with(", 32.5 GB, by the VRAM limit"));
+    auto b390 = make_b70(10ull << 30);
+    b390.device_id = 0xB080;
+    b390.name = "Intel(R) Arc(TM) Graphics";
+    CHECK(cli::card_line(b390, 0, 12ull << 30).ends_with(", 10.7 GB, of the host's memory"));
+    CHECK(cli::card_line(b390, 0, 10ull << 30).ends_with(", 10.7 GB, of the host's memory, by the VRAM limit"));
   }
 
   std::printf("hardware_pair_test: all 3-card and 4-card pairing checks passed\n");

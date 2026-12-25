@@ -1,5 +1,9 @@
 #include "l0/memory.h"
 #include <atomic>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <string_view>
 #include "l0/error.h"
 #include "l0/written_once.h"
 
@@ -7,6 +11,14 @@ namespace l0 {
 namespace {
 std::atomic<bool> g_compress_weights{true};
 }  // namespace
+
+size_t meminfo_kib(std::string_view key) {
+  std::ifstream f("/proc/meminfo");
+  const std::string prefix = std::string(key) + ':';
+  for (std::string line; std::getline(f, line);)
+    if (line.starts_with(prefix)) return size_t(std::strtoull(line.c_str() + prefix.size(), nullptr, 10));
+  return 0;
+}
 
 size_t bytes_behind(const Context& ctx, const void* p) {
   void* base = nullptr;

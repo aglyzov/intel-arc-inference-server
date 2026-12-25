@@ -16,7 +16,8 @@ link between them. A mix of models is refused at startup; to use one card of a m
 `ZE_AFFINITY_MASK`.
 
 The kernels are compiled ahead of time for one die. A build started on a card of another die is refused at the first
-module load, and the message names the build the card takes. The memory plan uses the memory the card reports.
+module load, and the message names the build the card takes. The memory plan uses the memory the card reports, or on a
+B390 what the host has available ([below](#intel-arc-b390)), within `--max-vram-gb` when it is given.
 
 ## Arc Pro B70
 
@@ -71,6 +72,49 @@ the image `urakozz/intel-arc-inference-server:<version>-cri` or the tarball
 ```sh
 docker build --target runtime --build-arg B70_OCLOC_DEVICE=cri -t b70-serve:cri .
 ```
+
+## Intel Arc B390
+
+The Intel Arc B390, Panther Lake's integrated GPU (device id `0xB080`), has experimental support. It runs alone, on the
+kernels built for `ptl-h`; there is no image for it, so build from source with Intel's compute runtime and `ocloc`:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DB70_OCLOC_DEVICE=ptl-h
+cmake --build build -j
+```
+
+| Property | Value |
+|---|---|
+| Xe-cores | 12 |
+| EUs | 96 |
+| Memory | the system's RAM: 58.07 GiB reported by the driver on a 64 GB host |
+| Sub-group sizes | 16, 32 |
+
+Its memory is the host's, so the engine plans against what the host has available when it starts (`MemAvailable`),
+and keeps nothing back: on a 64 GB host with the desktop running, about 57 GB. With no limit, `--max-len auto` grows
+the context until that memory is full, and a server can then take nearly all of it: on such a host `b70-serve` on
+Qwen4-35B-A3B with its defaults was killed by the kernel's OOM killer (the one that ends a process when the machine
+runs out of memory), with 56.5 GiB of it held. Give `--max-vram-gb` there.
+
+`--max-vram-gb N`, or `B70_MAX_VRAM_GB`, caps the video memory (VRAM) the engine may hold on the card: weights, KV
+cache, prompt-pass buffers and `b70-serve`'s prefix cache alike (on this GPU the video memory is the host's RAM),
+the cache sized last, from what the buffers leave. The startup line shows the figure, and names the VRAM limit when
+it is what the figure is: `card 0: Intel Arc B390 (0xB080), 12 Xe-cores, 96 EUs, 2500 MHz, 32.2 GB, of the host's
+memory, by the VRAM limit`. With Qwen3.8-27B under `--max-vram-gb 40` the server leaves such a host about 9 GiB with
+the server idle, and about 5 GiB under 48.
+
+Memory an earlier run freed stays in the driver's reclaimable pool (`GPUReclaim` in `/proc/meminfo`; measured on
+Linux 7.4), which `MemAvailable` does not count, so the next start plans against the smaller figure and may refuse
+the model. A reboot or memory pressure returns it.
+
+On one such host (Core Ultra X9 388H, 12 Xe-cores, system memory), Qwen3.8-27B W4A16 decodes by `b70-decode --ids` at
+7.1, 7.0 and 6.9–7.2 tokens/s on the prose, code and cjk prompts of `tests/golden/prompts`, twice each; with the
+model's MTP head (`--spec mtp`) at 9.5–10.0, 15.5–16.0 and 9.3–9.5, and with the DFlash 2 drafter (`--spec dflash`,
+K 7) at 14.9, 29.6–33.1 and 8.6–8.9, for 128 ids each and the same greedy ids as the plain run's. Its prompt pass runs
+at 400, 591 and 523 tokens/s at 2,048, 8,000 and 32,000 tokens by `--bench` (`--max-len 40000 --max-vram-gb 40`), and
+at 905, 1,079 and 955 with the int8 pass (`--prefill-backend l0-int8`). All of these were measured on mains power. The
+B70's figures, measured through the server, are at the top of the README: it has 32 Xe-cores against the B390's 12,
+and 638 GB/s of memory of its own.
 
 ## Two and four cards
 
