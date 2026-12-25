@@ -25,6 +25,7 @@ The binary is in the release tarball and the Docker image, and at `build/src/cli
 | `--spec auto\|off\|mtp\|dflash`, `--spec-max K` | `off` | the drafter and its most tokens a round, as in the server ([17-running-models.md](17-running-models.md#b70-serve-flags)) |
 | `--draft-model PATH` | - | the drafter for `--spec dflash`: DFlash 2 or DSpine for Qwen3.8-27B, DFlash 2 for Inkling 2 Mini |
 | `--max-len L\|auto` | `16384` | the context length, prompt plus output; `auto` is the largest that fits, and the default for Inkling 2 Mini |
+| `--max-vram-gb N` | no limit | the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and prompt-pass buffers. `0`: no limit, the card's memory; `B70_MAX_VRAM_GB` gives the default |
 | `--parallel auto\|1\|tp` | `auto` | `tp`, tensor parallel over two cards, where two are there; `1`: one card ([17-running-models.md](17-running-models.md#two-cards)) |
 | `--max-num-seqs N` | `1` | Qwen3.8-Flash-Next: allocate the state of N requests, as the server does, and run one |
 | `--kv-cache bf16\|int8` | `bf16` | the format of the KV cache |

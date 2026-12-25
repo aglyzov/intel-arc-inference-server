@@ -4,6 +4,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
@@ -227,11 +228,19 @@ std::vector<CopyEngine> copy_engines_of(ze_device_handle_t dev) {
 }
 }  // namespace
 
-size_t Context::memory_bytes() const { return device_memory(dev_); }
+size_t Context::memory_bytes() const { return limited_memory(device_memory(dev_), vram_limit()); }
 
 uint32_t Context::ip_version() const { return device_ip_version(dev_); }
 
 std::vector<CopyEngine> Context::copy_engines() const { return copy_engines_of(dev_); }
+
+namespace {
+// The most video memory the engine may hold (Context::set_vram_limit): 0 until one is given, which is no limit.
+std::atomic<size_t> g_vram_limit{0};
+}  // namespace
+
+void Context::set_vram_limit(size_t bytes) { g_vram_limit.store(bytes, std::memory_order_relaxed); }
+size_t Context::vram_limit() { return g_vram_limit.load(std::memory_order_relaxed); }
 
 uint32_t Context::driver_build() {
   visible_gpus();   // zeInit, or the plain sentence when the driver is missing
@@ -261,7 +270,7 @@ std::vector<GpuInfo> Context::gpu_infos() {
     g.max_clock_mhz = p.coreClockRate;
     g.ip_version = device_ip_version(d);
     g.copy_engines = static_cast<uint32_t>(copy_engines_of(d).size());
-    g.memory_bytes = device_memory(d);
+    g.memory_bytes = limited_memory(device_memory(d), vram_limit());
     g.guc_version = guc_interface_version(d);
     out.push_back(std::move(g));
   }

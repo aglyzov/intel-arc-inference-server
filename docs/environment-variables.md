@@ -16,6 +16,7 @@ same setting. The diagnostic and test variables are for development; leave them 
 | `B70_HOST_MARGIN_GB` | `16` | Qwen4-35B-A3B and Qwen3.8-Flash-Next: the host memory in GiB, from 1 to 64, that stays free when the n-gram table, the host experts and the prefix cache are pinned. A host with 64 GB that runs Qwen4-35B-A3B with `--n-gram-location ram` may need a lower value, such as 4 |
 | `B70_LOOP_GUARD` | `on` | `off` turns the [repetition guard](#the-repetition-guard) of `b70-serve` off |
 | `B70_KV_CACHE` | `bf16` | the default of `--kv-cache`: `bf16` or `int8` |
+| `B70_MAX_VRAM_GB` | unset | the default of `--max-vram-gb` when the flag is not given: the most video memory (VRAM) the engine may hold on a card, a whole number of GiB from 1 to 1024. Anything else is refused at startup |
 | `XDG_CACHE_HOME` | `~/.cache` | the cache directory. `b70/session-lookup/` under it holds the session recordings (`--session-record`, `--session-lookup`), and `b70/` the record of the n-gram table's check |
 | `XDG_RUNTIME_DIR` | `/tmp` | where `--vision-sidecar on` makes the private directory of the daemon's socket |
 | `XDG_STATE_HOME` | `~/.local/state` | the state directory. `b70/thinking/` under it holds the signature key and the ids of the signed thinking blocks of `/v1/messages`. With `--prefix-cache-disk DIR` they are in `DIR/thinking` |

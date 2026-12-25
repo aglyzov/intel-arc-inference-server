@@ -62,6 +62,7 @@
 #include "runtime/muse/muse_tp_engine.h"
 #include "cli/qwen4exp_decode.h"
 #include "cli/max_len.h"
+#include "cli/vram_limit.h"
 #include "cli/pipeline_args.h"
 #include "cli/prefill_chunk.h"
 #include "cli/parallel_auto.h"
@@ -132,6 +133,10 @@ struct Flags {
   [[=Help("L", "KV cache and RoPE capacity. The default is auto for Inkling and 16384 for other\n"
                "models. Auto finds the largest length that fits.")]]
   Arg<std::string> max_len{"16384"};
+  [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
+               "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
+               "default.")]]
+  Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto: one card when the model and the context fit it, else tp\n"
                "(Qwen3.8-Flash-Next: tp, two cards only); 1;\n"
                "tp: tensor parallel, every layer split over two cards\n"
@@ -1411,6 +1416,8 @@ int run(int argc, char** argv) {
     return 0;
   }
   cli::refuse_dropped_model(path);
+  // Before anything asks a card: the hardware gate's figure and every plan's are the limited one.
+  cli::apply_vram_limit(f.max_vram_gb.given, f.max_vram_gb.value);
   // The compiled device binaries: the compiled-in directory (the Docker image, a build tree) or, in an extracted
   // release tarball, the one beside this executable - resolved once here, so a missing one fails at startup.
   (void)kernels::kernel_dir();

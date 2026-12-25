@@ -38,6 +38,7 @@
 #include "cli/stdout_to_stderr.h"
 #include "cli/stop_on_signal.h"   // SIGINT / SIGTERM: the stop on a thread, a second signal exits
 #include "cli/max_len.h"
+#include "cli/vram_limit.h"
 #include "cli/parallel_auto.h"
 #include "cli/pipeline_args.h"
 #include "cli/pipeline_serve_adapter.h"
@@ -142,6 +143,10 @@ struct Flags {
                     "--max-num-seqs, the most one request may use), at most the trained one; L: exactly\n"
                     "L, any multiple of 256 up to the trained context, refused if it does not fit.")]]
   std::string max_len = "auto";
+  [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
+                "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
+                "default.")]]
+  Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto on two cards: tp with several requests (replica-tp on four); with one request\n"
                "tp for Qwen3.8-Flash-Next, Qwen4-35B-A3B and, with --max-len auto, Qwen3.8; otherwise\n"
                "one card when the model and the asked context fit it, else tp; 1: one card. Qwen3.8-Flash-Next\n"
@@ -2370,6 +2375,8 @@ int run(int argc, char** argv) {
   cli::refuse_dropped_model(path);
   if (!f.vision_sidecar.empty() && f.vision == "off")
     throw std::runtime_error("--vision-sidecar requires --vision on|RELEASE");
+  // Before anything asks a card: the hardware gate's figure and every plan's are the limited one.
+  cli::apply_vram_limit(f.max_vram_gb.given, f.max_vram_gb.value);
   // The compiled device binaries: the compiled-in directory (the Docker image, a build tree) or, in an extracted
   // release tarball, the one beside this executable - resolved once here, so a missing one fails at startup.
   (void)kernels::kernel_dir();
