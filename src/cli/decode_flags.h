@@ -27,6 +27,10 @@ struct Flags {
   // fits, as b70-serve's default does.
   [[=Help("L", "KV cache and RoPE capacity. auto finds the largest length that fits.")]]
   Arg<std::string> max_len{"16384"};
+  [[=Help("N", "the most video memory (VRAM) the engine may hold on a card, GiB: weights, KV cache and\n"
+               "prompt-pass buffers. 0, the default: no limit - the card's memory. B70_MAX_VRAM_GB gives the\n"
+               "default.")]]
+  Arg<uint32_t> max_vram_gb{0};   // (cli/vram_limit.h)
   [[=Help("P", "auto: two cards (tp) wherever two usable ones are there and the model runs\n"
                "on two, else one card. 1: one card. tp: every layer split over two cards.")]]
   cli::Parallel parallel = cli::Parallel::Auto;

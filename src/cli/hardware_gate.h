@@ -35,7 +35,8 @@ inline Hardware hardware_gate() {
   Hardware hw = check_hardware(gpus, peer, bw);
   hw.driver_build = l0::Context::driver_build();
   if (!hw.pairs.empty()) active_pair = hw.pairs[0];
-  for (uint32_t i = 0; i < hw.visible; ++i) std::println(stderr, "{}", card_line(hw.gpus[i], i));
+  for (uint32_t i = 0; i < hw.visible; ++i)
+    std::println(stderr, "{}", card_line(hw.gpus[i], i, l0::Context::vram_limit()));
   if (hw.visible == 3 && !hw.pairs.empty())
     std::println(stderr, "3 GPUs are visible and 1, 2 or 4 can be used: "
                          "using pair {{{}, {}}} ({:.1f} GB/s)",

@@ -22,4 +22,7 @@ struct GpuInfo {
 constexpr bool is_d270(uint32_t device_id) { return device_id >= 0x674C && device_id <= 0x6756; }
 // Whether a card gives right results on kernels built for ocloc device `target`: a D270 only on its own build.
 constexpr bool runs_build(uint32_t device_id, std::string_view target) { return !is_d270(device_id) || target == "cri"; }
+// What the engine plans against once the VRAM limit is given (l0::Context::set_vram_limit): the lesser of the card's
+// figure and of the limit. No limit (0) leaves the figure.
+constexpr size_t limited_memory(size_t bytes, size_t limit) { return limit != 0 && limit < bytes ? limit : bytes; }
 }  // namespace l0

@@ -20,6 +20,7 @@
 #include "cli/flags.h"
 #include "cli/max_len.h"
 #include "cli/model_table.h"
+#include "cli/vram_limit.h"
 #include "cli/prefill_chunk.h"
 #include "mqb/serve/mqb_serve.h"
 #include "cli/served_name.h"
@@ -72,6 +73,8 @@ int run(int argc, char** argv) {
     return 0;
   }
   cli::refuse_dropped_model(path);
+  // Before anything asks a card: the hardware gate's figure and every plan's are the limited one.
+  cli::apply_vram_limit(f.max_vram_gb.given, f.max_vram_gb.value);
   // The compiled device binaries: the compiled-in directory (the Docker image, a build tree) or, in an extracted
   // release tarball, the one beside this executable - resolved once here, so a missing one fails at startup.
   (void)kernels::kernel_dir();
