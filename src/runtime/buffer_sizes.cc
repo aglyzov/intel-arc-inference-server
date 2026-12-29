@@ -349,7 +349,11 @@ size_t TapVerifyDims::gdn_spec_bytes(const model::ModelDesc& desc) {
 
 size_t TapVerifyDims::prefill_taps_bytes(const model::ModelDesc& desc, uint32_t n_taps, uint32_t chunk_cap) {
   check_prefill_chunk_cap(desc, chunk_cap);
-  return size_t{chunk_cap} * n_taps * desc.hidden * kBf16;
+  // 255 rows past the chunk cap, as tp_plan.cc's and qwen4exp's stagings have: Engine::prefill_runs stages a pass's
+  // rows at the pass's own row, and the wide projection reads them padded to 256 (gemm_l0: M = pad256(n)), so a full
+  // pass whose projected rows are not a multiple of 256 read up to 255 rows past its last one - unallocated addresses,
+  // a page fault and the card's reset (2026-12-29, a 12,960-id prompt whose pass ended 640 ids past its last whole chunk).
+  return size_t{chunk_cap + 255} * n_taps * desc.hidden * kBf16;
 }
 
 std::vector<std::vector<uint32_t>> tap_sites(const model::ModelDesc& desc,

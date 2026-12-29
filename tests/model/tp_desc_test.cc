@@ -181,8 +181,7 @@ int main() {
       dr.window = 4096;
       const runtime::MemoryPlan mp = runtime::tp_card_plan(d, c, 16384, size_t(11e9), runtime::KvCache::Bf16,
                                                            runtime::PrefillPath{}, false, dr);
-      CHECK_EQ(mp.drafter_taps, runtime::TapVerifyDims::prefill_taps_bytes(d, 5, 4096) +
-                                     size_t(runtime::kRestoreGrid + runtime::kGridMargin + 255) * 5 * d.hidden * 2);
+      CHECK_EQ(mp.drafter_taps, size_t(4096 + runtime::kRestoreGrid + runtime::kGridMargin + 255) * 5 * d.hidden * 2);
     }
     const runtime::tp::Layout L = runtime::tp::layout(d, c);
     CHECK_EQ(L.s_msg, c == model::TpCrossing::Slices ? 2u : 1u);

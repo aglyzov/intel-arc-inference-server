@@ -65,7 +65,7 @@ void dims_case() {
   CHECK(runtime::TapVerifyDims::gdn_spec_bytes(d) == size_t(7) * 150994944u);
   CHECK(runtime::TapVerifyDims::gdn_spec_bytes(d) ==
         runtime::MtpDims::sizes(16384, d, runtime::KvCache::Bf16, 8).gdn_spec);
-  CHECK(runtime::TapVerifyDims::prefill_taps_bytes(d, 5, runtime::PrefillScratchDims::kCDefault) == size_t(2048) * 5 * 5120 * 2);
+  CHECK(runtime::TapVerifyDims::prefill_taps_bytes(d, 5, runtime::PrefillScratchDims::kCDefault) == size_t(2048 + 255) * 5 * 5120 * 2);   // + 255: the wide projection's padded read
   std::print("TapVerifyDims: 7 slots {:d} B, prefill taps {:d} B\n", runtime::TapVerifyDims::gdn_spec_bytes(d),
              runtime::TapVerifyDims::prefill_taps_bytes(d, 5, runtime::PrefillScratchDims::kCDefault));
 }

@@ -418,7 +418,7 @@ void check_chunk_cap() {
   CHECK_EQ(runtime::mtp_prefill_hidden_bytes(q, 2048), size_t{2049} * 5120 * 2);
   CHECK_EQ(runtime::int8_scratch_sizes(17408, 4096).total(), size_t{71303168 + 16384 + 17825792});
   CHECK_EQ(runtime::int8_scratch_sizes(17408, 2048).total(), size_t{35651584 + 8192 + 17825792});
-  CHECK_EQ(runtime::TapVerifyDims::prefill_taps_bytes(q, 5, 4096), size_t{4096} * 5 * 5120 * 2);
+  CHECK_EQ(runtime::TapVerifyDims::prefill_taps_bytes(q, 5, 4096), size_t{4096 + 255} * 5 * 5120 * 2);   // the 255 rows the wide projection's GEMM reads past a full pass
 
   // Refusals: a cap is 2048 or 4096.
   auto throws = [](auto&& f, const char* needle) {

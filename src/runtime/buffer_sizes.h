@@ -408,7 +408,8 @@ struct SlotDims {
 // With a drafter (runtime/tap_drafter.h) the Engine's verify lists run up to M = 8 rows (K <= 7 drafts + the
 // pending id), so the GDN state needs 8 slots: slot 0 is PersistentBuffers::gdn_state, gdn_spec_bytes() the
 // other 7 (one gdn_state each, slot-major - MtpBuffers::gdn_spec's layout at 8 slots). Prefill stages the taps
-// of a chunk's rows inside the drafter's window: bf16 [chunk_cap][taps][hidden] (prefill_taps_bytes), allocated on
+// of a chunk's rows inside the drafter's window: bf16 [chunk_cap + 255][taps][hidden] (prefill_taps_bytes; the 255 rows
+// the wide projection's GEMM reads past the pass's last one, its rows padded to 256), allocated on
 // the first prefill of an engine with a drafter.
 struct TapVerifyDims {
   static constexpr uint32_t kSlots = 8;
