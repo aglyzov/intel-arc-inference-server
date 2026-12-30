@@ -158,7 +158,8 @@ std::vector<uint32_t> run_decode(const std::string& decode, const std::string& s
     fail("posix_spawn_file_actions setup failed");
   }
   // Both CLIs run the int8 lm_head.
-  const pid_t pid = spawn({decode, snapshot, "--ids", ids_path, "--n", "32", "--prefill"}, &actions);
+  // 2.0.0: b70-decode has no --prefill; the prompt pass is the only path
+  const pid_t pid = spawn({decode, snapshot, "--ids", ids_path, "--n", "32"}, &actions);
   posix_spawn_file_actions_destroy(&actions);
   ::close(output[1]);
   std::string text;
