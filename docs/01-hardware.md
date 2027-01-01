@@ -111,11 +111,11 @@ really has. The kernel does not return the pool to anonymous memory while free m
 start by `MemAvailable` alone.
 
 On one such host (Core Ultra X9 388H, 12 Xe-cores, system memory), Qwen3.8-27B W4A16 decodes by `b70-decode --ids` at
-7.1, 7.0 and 6.9–7.2 tokens/s on the prose, code and cjk prompts of `tests/golden/prompts`, twice each; with the
-model's MTP head (`--spec mtp`) at 9.5–10.0, 15.5–16.0 and 9.3–9.5, and with the DFlash 2 drafter (`--spec dflash`,
-K 7) at 14.9, 29.6–33.1 and 8.6–8.9, for 128 ids each and the same greedy ids as the plain run's. Its prompt pass runs
-at 400, 591 and 523 tokens/s at 2,048, 8,000 and 32,000 tokens by `--bench` (`--max-len 40000 --max-vram-gb 40`), and
-at 905, 1,079 and 955 with the int8 pass (`--prefill-backend l0-int8`). All of these were measured on mains power. The
+7.1–7.3, 6.9–7.2 and 7.2–7.3 tokens/s on the prose, code and cjk prompts of `tests/golden/prompts`, three passes each;
+with the model's MTP head (`--spec mtp`) at 9.9–10.1, 15.6–15.8 and 9.6, and with the DFlash 2 drafter (`--spec dflash`,
+K 7) at 15.7, 31.0–31.5 and 9.4–9.7, for 128 ids each and the same greedy ids as the plain run's. Its prompt pass runs
+at 407, 648 and 573 tokens/s at 2,048, 8,000 and 32,000 tokens by `--bench` (`--max-len 40000 --max-vram-gb 40`), and
+at 1,001, 1,048 and 924 with the int8 pass (`--prefill-backend l0-int8`). All of these were measured on mains power. The
 B70's figures, measured through the server, are at the top of the README: it has 32 Xe-cores against the B390's 12,
 and 638 GB/s of memory of its own.
 
